@@ -2,9 +2,15 @@ name: Heartbeat Commit (Keep Green)
 
 on:
   schedule:
-    - cron: '0 * * * *'
-  
-  workflow_dispatch: 
+    - cron: '17 4 * * *' # 04:17 UTC / 12:17 Beijing time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-heartbeat
+  cancel-in-progress: false
 
 jobs:
   heartbeat:
@@ -12,19 +18,39 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
 
       - name: Configure Git User
         run: |
           git config --local user.email "1919892171@qq.com"
           git config --local user.name "shangxueink"
 
-      - name: Create Empty Commit
-        run: |
-          git pull --rebase origin main
-          
-          git commit --allow-empty -m "🟢 Keep the green streak alive!"
-          
-          git push
+      - name: Create daily commits
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MIN_COMMITS: ${{ vars.MIN_COMMITS || '1' }}
+          MAX_COMMITS: ${{ vars.MAX_COMMITS || '20' }}
+        shell: bash
+        run: |
+          day=$(date -u +%F)
+          marker="Heartbeat-Day: $day"
+          previous=$(git log -1 --format=%H --fixed-strings --grep="$marker")
+          if [[ -n "$previous" ]]; then
+            echo "Already completed for $day UTC. Skipping."
+            exit 0
+          fi
+
+          if ! [[ "$MIN_COMMITS" =~ ^[1-9][0-9]*$ && "$MAX_COMMITS" =~ ^[1-9][0-9]*$ ]] ||
+             (( MIN_COMMITS > MAX_COMMITS )); then
+            echo "::error::Expected positive integers with MIN_COMMITS <= MAX_COMMITS."
+            exit 1
+          fi
+
+          count=$(shuf -i "$MIN_COMMITS-$MAX_COMMITS" -n 1)
+          echo "Creating $count commits for $day UTC."
+          for ((i = 1; i <= count; i++)); do
+            git commit --allow-empty -m "🟢 Keep the green streak alive!" -m "$marker"
+          done
+          git push origin HEAD:main
