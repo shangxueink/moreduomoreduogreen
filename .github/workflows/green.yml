@@ -31,7 +31,7 @@ jobs:
       - name: Create daily commits
         env:
           MIN_COMMITS: ${{ vars.MIN_COMMITS || '1' }}
-          MAX_COMMITS: ${{ vars.MAX_COMMITS || '20' }}
+          MAX_COMMITS: ${{ vars.MAX_COMMITS || '80' }}
         shell: bash
         run: |
           day=$(date -u +%F)
